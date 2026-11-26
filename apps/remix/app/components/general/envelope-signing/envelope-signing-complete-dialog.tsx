@@ -24,6 +24,27 @@ import { EnvelopeSigningCscStatus } from './envelope-signing-csc-status';
 
 type PendingCscSigning = Extract<EmbedPopupAuthCscOptions, { scope: 'credential' }>;
 
+/**
+ * Mecavision fork: the redirect URL carrying the completion receipt as its
+ * fragment (`#recu=…`). Without a receipt, or with a URL that does not parse,
+ * the redirect URL is returned untouched — the upstream behaviour.
+ */
+const withCompletionReceipt = (redirectUrl: string, completionReceipt?: string) => {
+  if (!completionReceipt) {
+    return redirectUrl;
+  }
+
+  try {
+    const url = new URL(redirectUrl);
+
+    url.hash = `recu=${completionReceipt}`;
+
+    return url.toString();
+  } catch {
+    return redirectUrl;
+  }
+};
+
 export const EnvelopeSignerCompleteDialog = () => {
   const navigate = useNavigate();
   const analytics = useAnalytics();
@@ -78,7 +99,11 @@ export const EnvelopeSignerCompleteDialog = () => {
 
   const cscSignErrorCode = cscSignError ? AppError.parseError(cscSignError).code || AppErrorCode.UNKNOWN_ERROR : null;
 
-  const handleDocumentCompleted = async () => {
+  // Mecavision fork: `completionReceipt` only comes from the mutation that has
+  // just completed the signature. It travels in the URL fragment, which the
+  // browser never sends to a server: not in the request, not in a log, not in
+  // the Referer. The redirect target reads it in the page and posts it.
+  const handleDocumentCompleted = async (completionReceipt?: string) => {
     setIsRedirecting(true);
 
     if (onDocumentCompleted) {
@@ -95,7 +120,7 @@ export const EnvelopeSignerCompleteDialog = () => {
     }
 
     if (envelope.documentMeta.redirectUrl) {
-      window.location.href = envelope.documentMeta.redirectUrl;
+      window.location.href = withCompletionReceipt(envelope.documentMeta.redirectUrl, completionReceipt);
     } else {
       window.location.href = `/sign/${recipient.token}/complete`;
     }
@@ -246,7 +271,7 @@ export const EnvelopeSignerCompleteDialog = () => {
         });
       }
 
-      await handleDocumentCompleted();
+      await handleDocumentCompleted(result.status === 'SIGNED' ? result.completionReceipt : undefined);
     } catch (err) {
       closePreOpenedPopup();
 

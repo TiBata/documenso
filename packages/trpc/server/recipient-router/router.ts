@@ -2,6 +2,7 @@ import { prepareCscRecipientSigning } from '@documenso/ee/server-only/signing/cs
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { completeDocumentWithToken } from '@documenso/lib/server-only/document/complete-document-with-token';
 import { rejectDocumentWithToken } from '@documenso/lib/server-only/document/reject-document-with-token';
+import { createCompletionReceipt } from '@documenso/lib/server-only/mecavision/completion-receipt';
 import { createEnvelopeRecipients } from '@documenso/lib/server-only/recipient/create-envelope-recipients';
 import { deleteEnvelopeRecipient } from '@documenso/lib/server-only/recipient/delete-envelope-recipient';
 import { getRecipientById } from '@documenso/lib/server-only/recipient/get-recipient-by-id';
@@ -609,7 +610,15 @@ export const recipientRouter = router({
             ...unsafeBuildEnvelopeIdQuery({ type: 'documentId', id: documentId }, EnvelopeType.DOCUMENT),
             recipients: { some: { token } },
           },
-          select: { signatureLevel: true, internalVersion: true, userId: true },
+          select: {
+            id: true,
+            signatureLevel: true,
+            internalVersion: true,
+            userId: true,
+            // Mecavision fork: what the completion receipt is bound to.
+            documentMeta: { select: { redirectUrl: true } },
+            recipients: { where: { token }, select: { id: true } },
+          },
         });
 
         // The most common cause is a stale signing page: the document was
@@ -646,7 +655,17 @@ export const recipientRouter = router({
           requestMetadata: ctx.metadata.requestMetadata,
         });
 
-        return { status: 'SIGNED' as const };
+        // Mecavision fork: only THIS response — the one that actually completed
+        // the signature — carries a receipt. `ALREADY_SIGNED` below never does,
+        // nor does the server redirect of an already signed link.
+        return {
+          status: 'SIGNED' as const,
+          completionReceipt: createCompletionReceipt({
+            envelopeId: envelope.id,
+            recipientId: envelope.recipients[0]?.id,
+            redirectUrl: envelope.documentMeta.redirectUrl,
+          }),
+        };
       } catch (err) {
         // Resolve retried, stale or concurrent duplicate completion requests
         // idempotently so the client routes the user to the completed page

@@ -190,7 +190,9 @@ export type TCompleteDocumentWithTokenMutationSchema = z.infer<typeof ZCompleteD
  */
 export const ZCompleteDocumentWithTokenResponseSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('REDIRECT'), redirectUrl: z.string(), sessionId: z.string() }),
-  z.object({ status: z.literal('SIGNED') }),
+  // Mecavision fork: `completionReceipt` is set when the envelope redirects to the
+  // configured origin (see `server-only/mecavision/completion-receipt.ts`).
+  z.object({ status: z.literal('SIGNED'), completionReceipt: z.string().optional() }),
   z.object({ status: z.literal('ALREADY_SIGNED') }),
 ]);
 

@@ -103,6 +103,10 @@ declare namespace NodeJS {
     NEXT_PUBLIC_DISABLE_OIDC_SIGNUP?: string;
     NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS?: string;
 
+    /** Mecavision fork: completion receipt (server-only/mecavision/completion-receipt.ts). */
+    NEXT_PRIVATE_MECAVISION_RECEIPT_SECRET?: string;
+    NEXT_PRIVATE_MECAVISION_RECEIPT_ORIGIN?: string;
+
     NEXT_PUBLIC_DISABLE_SIGNIN?: string;
     NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNIN?: string;
     NEXT_PUBLIC_DISABLE_GOOGLE_SIGNIN?: string;

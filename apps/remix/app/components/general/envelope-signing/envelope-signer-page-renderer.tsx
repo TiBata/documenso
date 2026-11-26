@@ -107,10 +107,29 @@ const resolveFieldUnderPointer = (stage: Konva.Stage, pageLayer: Konva.Layer) =>
     (node.getAttr('internalCheckboxIndex') !== undefined ||
       node.getAttr('internalRadioIndex') !== undefined);
 
-  const item = fieldGroup
-    .find(isItem)
-    .reverse()
-    .find((node) => contains(node.getClientRect()));
+  // A press inside the field that lands on none of its items goes to the nearest one, so
+  // the whole field answers, as its hover highlight says it does. An item is only as large
+  // as its box and its label, and the label gets the height the field has left once 8px of
+  // padding is taken at the top and at the bottom (`calculateMultiItemPosition`): in a
+  // field under 16px tall the label has no height at all, and the 12px box was the only
+  // target. An item under the pointer is at distance zero and still wins.
+  const distanceTo = (rect: { x: number; y: number; width: number; height: number }) =>
+    Math.hypot(
+      Math.max(rect.x - pointer.x, 0, pointer.x - rect.x - rect.width),
+      Math.max(rect.y - pointer.y, 0, pointer.y - rect.y - rect.height),
+    );
+
+  let item: Konva.Node | undefined;
+  let itemDistance = Number.POSITIVE_INFINITY;
+
+  for (const node of fieldGroup.find(isItem).reverse()) {
+    const distance = distanceTo(node.getClientRect());
+
+    if (distance < itemDistance) {
+      item = node;
+      itemDistance = distance;
+    }
+  }
 
   return { fieldGroup, item };
 };

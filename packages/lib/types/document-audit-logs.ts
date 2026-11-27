@@ -59,6 +59,9 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'DOCUMENT_ACCESS_AUTH_2FA_VALIDATED', // When ACCESS AUTH 2FA is successfully validated.
   'DOCUMENT_ACCESS_AUTH_2FA_FAILED', // When ACCESS AUTH 2FA validation fails.
 
+  // Mecavision fork: the sender's entry pass stood in for the ACCESS AUTH 2FA code.
+  'DOCUMENT_ACCESS_AUTH_SENDER_PASS_VALIDATED',
+
   // CSC / TSP signing events.
   'DOCUMENT_RECIPIENT_CSC_AUTHENTICATED', // Service-scope OAuth complete; CSC credential persisted.
   'DOCUMENT_RECIPIENT_CSC_AUTHENTICATION_FAILED', // Service-scope OAuth completed but TSP returned a blocking error (empty credential list / invalid cert / refused algorithm).
@@ -631,6 +634,22 @@ export const ZDocumentAuditLogEventDocumentRecipientValidated2FAEmailSchema = z.
 });
 
 /**
+ * Event: Document recipient was authenticated by an entry pass issued by the
+ * sender, in place of a 2FA token (Mecavision fork, see
+ * `server-only/mecavision/entry-pass.ts`). `passId` is the nonce of the pass:
+ * the sender keeps its own record of the authentication under the same value.
+ */
+export const ZDocumentAuditLogEventDocumentRecipientSenderPassValidatedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_SENDER_PASS_VALIDATED),
+  data: z.object({
+    recipientEmail: z.string(),
+    recipientName: z.string(),
+    recipientId: z.number(),
+    passId: z.string(),
+  }),
+});
+
+/**
  * Event: Document recipient failed to validate a 2FA token.
  */
 export const ZDocumentAuditLogEventDocumentRecipientFailed2FAEmailSchema = z.object({
@@ -906,6 +925,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventDocumentRecipientRequested2FAEmailSchema,
     ZDocumentAuditLogEventDocumentRecipientValidated2FAEmailSchema,
     ZDocumentAuditLogEventDocumentRecipientFailed2FAEmailSchema,
+    ZDocumentAuditLogEventDocumentRecipientSenderPassValidatedSchema,
     ZDocumentAuditLogEventDocumentSentSchema,
     ZDocumentAuditLogEventDocumentTitleUpdatedSchema,
     ZDocumentAuditLogEventDocumentExternalIdUpdatedSchema,

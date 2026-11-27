@@ -106,6 +106,7 @@ declare namespace NodeJS {
     /** Mecavision fork: completion receipt (server-only/mecavision/completion-receipt.ts). */
     NEXT_PRIVATE_MECAVISION_RECEIPT_SECRET?: string;
     NEXT_PRIVATE_MECAVISION_RECEIPT_ORIGIN?: string;
+    NEXT_PRIVATE_MECAVISION_PASS_SECRET?: string;
 
     NEXT_PUBLIC_DISABLE_SIGNIN?: string;
     NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNIN?: string;

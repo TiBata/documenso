@@ -162,6 +162,9 @@ export const ZCompleteDocumentWithTokenMutationSchema = z.object({
   token: z.string(),
   documentId: z.number(),
   accessAuthOptions: ZRecipientAccessAuthSchema.optional(),
+  // Mecavision fork: a pass issued by the sender, accepted in place of the
+  // e-mailed 2FA code (see `server-only/mecavision/entry-pass.ts`).
+  entryPass: z.string().max(512).optional(),
   nextSigner: z
     .object({
       email: zEmail().max(254),

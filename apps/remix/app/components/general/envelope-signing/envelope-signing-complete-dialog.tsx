@@ -8,12 +8,13 @@ import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
+import { entryPassFromFragment, fragmentWithoutEntryPass } from '@documenso/lib/universal/mecavision-entry-pass';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { useLingui } from '@lingui/react/macro';
 import { FieldType } from '@prisma/client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useRevalidator, useSearchParams } from 'react-router';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
@@ -43,6 +44,37 @@ const withCompletionReceipt = (redirectUrl: string, completionReceipt?: string) 
   } catch {
     return redirectUrl;
   }
+};
+
+/**
+ * Mecavision fork: the entry pass this page was opened with (`#lp=…`), kept in
+ * memory for the page it arrived on — never in storage, and no longer in the
+ * address bar. Module state, so that it survives this dialog being remounted;
+ * only ever touched in the browser.
+ */
+let heldEntryPass: { pass: string; pathname: string } | null = null;
+
+const takeEntryPass = (): string | null => {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const { hash, pathname, search } = window.location;
+  const arriving = entryPassFromFragment(hash);
+
+  if (arriving) {
+    heldEntryPass = { pass: arriving, pathname };
+
+    // Out of the address bar, without a new history entry.
+    window.history.replaceState(window.history.state, '', `${pathname}${search}${fragmentWithoutEntryPass(hash)}`);
+  }
+
+  // A pass belongs to the signing link it arrived on.
+  return heldEntryPass && heldEntryPass.pathname === pathname ? heldEntryPass.pass : null;
+};
+
+const dropEntryPass = () => {
+  heldEntryPass = null;
 };
 
 export const EnvelopeSignerCompleteDialog = () => {
@@ -86,6 +118,19 @@ export const EnvelopeSignerCompleteDialog = () => {
 
   // Keeps the trigger locked while the browser navigates to the completed page.
   const [isRedirecting, setIsRedirecting] = useState(false);
+
+  // Mecavision fork: the sender's entry pass, accepted by the server in place
+  // of the e-mailed 2FA code. Read once the page is in the browser.
+  const [entryPass, setEntryPass] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEntryPass(takeEntryPass());
+  }, []);
+
+  const handleEntryPassRefused = () => {
+    dropEntryPass();
+    setEntryPass(null);
+  };
 
   // Set while the embedded CSC popup flow owns the dialog body. Kept across
   // popup errors so a retry can reopen the popup without re-preparing the session.
@@ -233,11 +278,15 @@ export const EnvelopeSignerCompleteDialog = () => {
       }
     };
 
+    // Mecavision fork: a recipient who typed a code is judged on that code.
+    const presentedEntryPass = accessAuthOptions ? undefined : (entryPass ?? undefined);
+
     try {
       const result = await completeDocument({
         token: recipient.token,
         documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
         accessAuthOptions,
+        entryPass: presentedEntryPass,
         recipientOverride: recipientDetails,
         ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
       });
@@ -277,7 +326,11 @@ export const EnvelopeSignerCompleteDialog = () => {
 
       const error = AppError.parseError(err);
 
-      if (error.code !== AppErrorCode.TWO_FACTOR_AUTH_FAILED) {
+      // Mecavision fork: a refused entry pass is not a signing error — the
+      // dialog falls back to the code step.
+      const isEntryPassRefused = Boolean(presentedEntryPass) && error.code === AppErrorCode.UNAUTHORIZED;
+
+      if (error.code !== AppErrorCode.TWO_FACTOR_AUTH_FAILED && !isEntryPassRefused) {
         analytics.captureException(err, {
           source: 'signing',
           location: 'complete_document',
@@ -403,6 +456,8 @@ export const EnvelopeSignerCompleteDialog = () => {
       onOpenChange={onDialogOpenChange}
       recipientPayload={recipientPayload}
       onSignatureComplete={isDirectTemplate ? handleDirectTemplateCompleteClick : handleOnCompleteClick}
+      entryPassHeld={!isDirectTemplate && Boolean(entryPass)}
+      onEntryPassRefused={handleEntryPassRefused}
       documentTitle={envelope.title}
       fields={recipientFieldsRemaining}
       fieldsValidated={handleOnNextFieldClick}

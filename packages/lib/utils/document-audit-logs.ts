@@ -634,6 +634,17 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       you: msg`You validated a 2FA token for the document`,
       user: msg`${user} validated a 2FA token for the document`,
     }))
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_SENDER_PASS_VALIDATED }, ({ data }) => {
+      // Mecavision fork: the audit log must not claim a 2FA token was validated
+      // when the sender's entry pass stood in for it.
+      const passId = data.passId;
+
+      return {
+        anonymous: msg`Recipient was authenticated by an entry pass issued by the sender (pass ${passId})`,
+        you: msg`You were authenticated by an entry pass issued by the sender (pass ${passId})`,
+        user: msg`${user} was authenticated by an entry pass issued by the sender (pass ${passId})`,
+      };
+    })
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_FAILED }, () => ({
       anonymous: msg`Recipient failed to validate a 2FA token for the document`,
       you: msg`You failed to validate a 2FA token for the document`,

@@ -593,7 +593,7 @@ export const recipientRouter = router({
     .output(ZCompleteDocumentWithTokenResponseSchema)
     .mutation(async ({ input, ctx }) => {
       try {
-        const { token, documentId, accessAuthOptions, nextSigner, recipientOverride } = input;
+        const { token, documentId, accessAuthOptions, entryPass, nextSigner, recipientOverride } = input;
 
         ctx.logger.info({
           input: {
@@ -649,6 +649,7 @@ export const recipientRouter = router({
             id: documentId,
           },
           accessAuthOptions,
+          entryPass,
           nextSigner,
           recipientOverride,
           userId: ctx.user?.id,

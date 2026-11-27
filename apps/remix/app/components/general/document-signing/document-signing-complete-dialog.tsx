@@ -63,6 +63,19 @@ export type DocumentSigningCompleteDialogProps = {
   children?: ReactNode;
 
   onOpenChange?: (open: boolean) => void;
+
+  /**
+   * Mecavision fork: the caller holds an entry pass issued by the sender, which
+   * the server accepts in place of the e-mailed 2FA code. While it is held, the
+   * 2FA step is not shown.
+   */
+  entryPassHeld?: boolean;
+
+  /**
+   * Mecavision fork: the server refused the entry pass (expired, most likely).
+   * The caller must drop it; this dialog then asks for the code as usual.
+   */
+  onEntryPassRefused?: () => void;
 };
 
 const ZNextSignerFormSchema = z.object({
@@ -96,6 +109,8 @@ export const DocumentSigningCompleteDialog = ({
   disableNameInput = false,
   children,
   onOpenChange,
+  entryPassHeld = false,
+  onEntryPassRefused,
 }: DocumentSigningCompleteDialogProps) => {
   const analytics = useAnalytics();
   const { t, i18n } = useLingui();
@@ -169,8 +184,9 @@ export const DocumentSigningCompleteDialog = ({
         recipientOverridePayload = recipientPayload;
       }
 
-      // Check if 2FA is required
-      if (completionRequires2FA && !data.accessAuthOptions) {
+      // Check if 2FA is required. Mecavision fork: not while an entry pass is
+      // held — the server accepts it in place of the code.
+      if (completionRequires2FA && !data.accessAuthOptions && !entryPassHeld) {
         setShowTwoFactorForm(true);
         return;
       }
@@ -181,6 +197,16 @@ export const DocumentSigningCompleteDialog = ({
       await onSignatureComplete(nextSigner, data.accessAuthOptions, recipientOverridePayload);
     } catch (error) {
       const err = AppError.parseError(error);
+
+      // Mecavision fork: the entry pass was refused, so the server asked for
+      // the code like it always did. Nothing the recipient did was wrong: fall
+      // back to the code step, without an error.
+      if (entryPassHeld && completionRequires2FA && !data.accessAuthOptions && AppErrorCode.UNAUTHORIZED === err.code) {
+        onEntryPassRefused?.();
+        setShowTwoFactorForm(true);
+
+        return;
+      }
 
       if (AppErrorCode.TWO_FACTOR_AUTH_FAILED === err.code) {
         // This was a 2FA validation failure - show the 2FA dialog again with error

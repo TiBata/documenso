@@ -28,6 +28,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
+import { verifyEntryPass } from '../mecavision/entry-pass';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
@@ -38,6 +39,11 @@ export type CompleteDocumentWithTokenOptions = {
   id: EnvelopeIdOptions;
   userId?: number;
   accessAuthOptions?: TRecipientAccessAuth;
+  /**
+   * Mecavision fork: a pass issued by the sender, which stands in for the
+   * e-mailed 2FA code (see `server-only/mecavision/entry-pass.ts`).
+   */
+  entryPass?: string;
   requestMetadata?: RequestMetadata;
   nextSigner?: {
     email: string;
@@ -58,6 +64,7 @@ export const completeDocumentWithToken = async ({
   id,
   userId,
   accessAuthOptions,
+  entryPass,
   requestMetadata,
   nextSigner: dictatedNextSigner,
   recipientOverride,
@@ -159,7 +166,30 @@ export const completeDocumentWithToken = async ({
     recipientAuth: recipient.authOptions,
   });
 
-  if (derivedRecipientAccessAuth.includes(DocumentAuth.TWO_FACTOR_AUTH)) {
+  // Mecavision fork: the sender's entry pass stands in for the e-mailed code.
+  // It is only read when no code was submitted — a recipient who typed a code
+  // is judged on that code — and a refused pass is an absent pass: the code is
+  // then required as usual, and nothing is written to the audit log.
+  const entryPassId =
+    derivedRecipientAccessAuth.includes(DocumentAuth.TWO_FACTOR_AUTH) && !accessAuthOptions
+      ? verifyEntryPass({ pass: entryPass, envelopeId: envelope.id, recipientId: recipient.id })
+      : null;
+
+  if (entryPassId) {
+    await prisma.documentAuditLog.create({
+      data: createDocumentAuditLogData({
+        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_SENDER_PASS_VALIDATED,
+        envelopeId: envelope.id,
+        requestMetadata,
+        data: {
+          recipientId: recipient.id,
+          recipientName: recipient.name,
+          recipientEmail: recipient.email,
+          passId: entryPassId,
+        },
+      }),
+    });
+  } else if (derivedRecipientAccessAuth.includes(DocumentAuth.TWO_FACTOR_AUTH)) {
     if (!accessAuthOptions) {
       throw new AppError(AppErrorCode.UNAUTHORIZED, {
         message: 'Access authentication required',

@@ -9690,6 +9690,18 @@ msgid "Recipient updated"
 msgstr "Destinataire mis à jour"
 
 #: packages/lib/utils/document-audit-logs.ts
+msgid "Recipient was authenticated by an entry pass issued by the sender (pass {passId})"
+msgstr "Le destinataire a été authentifié par un laissez-passer émis par l'expéditeur (laissez-passer {passId})"
+
+#: packages/lib/utils/document-audit-logs.ts
+msgid "You were authenticated by an entry pass issued by the sender (pass {passId})"
+msgstr "Vous avez été authentifié par un laissez-passer émis par l'expéditeur (laissez-passer {passId})"
+
+#: packages/lib/utils/document-audit-logs.ts
+msgid "{user} was authenticated by an entry pass issued by the sender (pass {passId})"
+msgstr "{user} a été authentifié par un laissez-passer émis par l'expéditeur (laissez-passer {passId})"
+
+#: packages/lib/utils/document-audit-logs.ts
 msgid "Recipient validated a 2FA token for the document"
 msgstr "Le destinataire a validé un jeton 2FA pour le document"
 

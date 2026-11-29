@@ -50,8 +50,8 @@ type GenericLocalField = TEnvelope['fields'][number] & {
 };
 
 /**
- * The event a field group receives when the signer presses on it. It is dispatched
- * from the stage by geometry (`dispatchFieldPointerDown`), never by Konva's own hit
+ * The event a field group receives when the signer clicks on it. It is dispatched
+ * from the stage by geometry (`dispatchFieldPointerClick`), never by Konva's own hit
  * detection.
  *
  * Konva finds the shape under the pointer by reading one pixel back from its hit
@@ -65,8 +65,13 @@ type GenericLocalField = TEnvelope['fields'][number] & {
  * Every field group on the layer has an exact position and size, so the signing page
  * does not need the hit canvas at all: the stage resolves the pressed field (and the
  * checkbox/radio item under the pointer) by geometry and fires this event on it.
+ *
+ * It is a click, not a press: a field dialog opened on pointerdown mounts and focuses its
+ * input, then the browser's mousedown default action moves focus to <body>. Upstream
+ * listens to Konva's `pointerclick` for that reason; this event keeps the same moment
+ * (the release) and the same rule (pressed and released on the same target).
  */
-const FIELD_POINTERDOWN_EVENT = 'fieldpointerdown';
+const FIELD_POINTERCLICK_EVENT = 'fieldpointerclick';
 
 /**
  * The field group under the pointer and, for checkbox/radio fields, the item under it.
@@ -136,21 +141,56 @@ const resolveFieldUnderPointer = (stage: Konva.Stage, pageLayer: Konva.Layer) =>
   return { fieldGroup, item };
 };
 
-const dispatchFieldPointerDown = (
+type ResolvedField = NonNullable<ReturnType<typeof resolveFieldUnderPointer>>;
+
+/**
+ * What the last pointer went down on, per stage. One slot is enough: a click is one
+ * pointer going down and up, and a press that never becomes a click (a scroll, a pinch,
+ * a cancelled touch) is simply overwritten by the next one.
+ */
+const pressedFields = new WeakMap<Konva.Stage, { pointerId: number; resolved: ResolvedField | null }>();
+
+const rememberFieldPointerDown = (
   e: KonvaEventObject<PointerEvent>,
   stage: Konva.Stage,
   pageLayer: Konva.Layer,
 ) => {
+  pressedFields.set(stage, {
+    pointerId: e.pointerId,
+    resolved: resolveFieldUnderPointer(stage, pageLayer),
+  });
+};
+
+/**
+ * Fires the field event when a pointer is released on the field, and on the checkbox/radio
+ * item, it went down on — the rule Konva applies to its own `pointerclick`
+ * (`clickStartShape === shape`). The stage's `pointerclick` alone would not do: with a
+ * layer out of hit detection Konva fires it for every release, wherever the press started.
+ */
+const dispatchFieldPointerClick = (
+  e: KonvaEventObject<PointerEvent>,
+  stage: Konva.Stage,
+  pageLayer: Konva.Layer,
+) => {
+  const pressed = pressedFields.get(stage);
+  pressedFields.delete(stage);
+
   const resolved = resolveFieldUnderPointer(stage, pageLayer);
 
-  if (!resolved) {
+  if (
+    !resolved ||
+    !pressed?.resolved ||
+    pressed.pointerId !== e.pointerId ||
+    pressed.resolved.fieldGroup !== resolved.fieldGroup ||
+    pressed.resolved.item !== resolved.item
+  ) {
     return;
   }
 
   const { fieldGroup, item } = resolved;
 
   fieldGroup.fire(
-    FIELD_POINTERDOWN_EVENT,
+    FIELD_POINTERCLICK_EVENT,
     {
       evt: e.evt,
       target: item ?? fieldGroup.findOne('.field-rect') ?? fieldGroup,
@@ -177,6 +217,22 @@ const dispatchFieldHover = (stage: Konva.Stage, pageLayer: Konva.Layer, leaving 
   hoveredFieldGroups.set(stage, next);
   previous?.fire('mouseout', {}, false);
   next?.fire('mouseover', {}, false);
+};
+
+/**
+ * Takes the page layer out of Konva's hit detection and resolves fields by geometry instead:
+ * every press, release and move reaches the stage. Besides correctness under canvas
+ * anti-fingerprinting, this removes the cost of Konva's spiral search over altered pixels —
+ * measured at ~1,800 `getImageData` reads per press and per move.
+ */
+const listenToFieldsByGeometry = (stage: Konva.Stage, pageLayer: Konva.Layer) => {
+  pageLayer.listening(false);
+
+  stage.off('.field-geometry');
+  stage.on('pointerdown.field-geometry', (e) => rememberFieldPointerDown(e, stage, pageLayer));
+  stage.on('pointerclick.field-geometry', (e) => dispatchFieldPointerClick(e, stage, pageLayer));
+  stage.on('pointermove.field-geometry', () => dispatchFieldHover(stage, pageLayer));
+  stage.on('mouseleave.field-geometry', () => dispatchFieldHover(stage, pageLayer, true));
 };
 
 export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderData }) => {
@@ -549,8 +605,8 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         .exhaustive();
     };
 
-    fieldGroup.off(FIELD_POINTERDOWN_EVENT);
-    fieldGroup.on(FIELD_POINTERDOWN_EVENT, handleFieldGroupClick);
+    fieldGroup.off(FIELD_POINTERCLICK_EVENT);
+    fieldGroup.on(FIELD_POINTERCLICK_EVENT, handleFieldGroupClick);
   };
 
   const renderFieldOnLayer = (
@@ -701,22 +757,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     renderFields();
     currentPageLayer.batchDraw();
 
-    // The layer does not take part in Konva's hit detection at all: every press and every
-    // move reaches the stage, and the field is resolved by geometry. Besides correctness
-    // under canvas anti-fingerprinting, this removes the cost of Konva's spiral search over
-    // altered pixels — measured at ~1,800 `getImageData` reads per press and per move.
-    currentPageLayer.listening(false);
-
-    currentStage.off('.field-geometry');
-    currentStage.on('pointerdown.field-geometry', (e) =>
-      dispatchFieldPointerDown(e, currentStage, currentPageLayer),
-    );
-    currentStage.on('pointermove.field-geometry', () =>
-      dispatchFieldHover(currentStage, currentPageLayer),
-    );
-    currentStage.on('mouseleave.field-geometry', () =>
-      dispatchFieldHover(currentStage, currentPageLayer, true),
-    );
+    listenToFieldsByGeometry(currentStage, currentPageLayer);
   };
 
   /**

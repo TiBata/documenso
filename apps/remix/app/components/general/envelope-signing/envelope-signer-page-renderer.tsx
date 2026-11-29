@@ -89,10 +89,7 @@ const resolveFieldUnderPointer = (stage: Konva.Stage, pageLayer: Konva.Layer) =>
   }
 
   const contains = (rect: { x: number; y: number; width: number; height: number }) =>
-    pointer.x >= rect.x &&
-    pointer.x <= rect.x + rect.width &&
-    pointer.y >= rect.y &&
-    pointer.y <= rect.y + rect.height;
+    pointer.x >= rect.x && pointer.x <= rect.x + rect.width && pointer.y >= rect.y && pointer.y <= rect.y + rect.height;
 
   const isGroup = (node: Konva.Node): node is Konva.Group => node.getClassName() === 'Group';
 
@@ -111,8 +108,7 @@ const resolveFieldUnderPointer = (stage: Konva.Stage, pageLayer: Konva.Layer) =>
   // field handler reads the one its type expects. Topmost first, as the hit canvas would.
   const isItem = (node: Konva.Node) =>
     node.listening() &&
-    (node.getAttr('internalCheckboxIndex') !== undefined ||
-      node.getAttr('internalRadioIndex') !== undefined);
+    (node.getAttr('internalCheckboxIndex') !== undefined || node.getAttr('internalRadioIndex') !== undefined);
 
   // A press inside the field that lands on none of its items goes to the nearest one, so
   // the whole field answers, as its hover highlight says it does. An item is only as large
@@ -150,11 +146,7 @@ type ResolvedField = NonNullable<ReturnType<typeof resolveFieldUnderPointer>>;
  */
 const pressedFields = new WeakMap<Konva.Stage, { pointerId: number; resolved: ResolvedField | null }>();
 
-const rememberFieldPointerDown = (
-  e: KonvaEventObject<PointerEvent>,
-  stage: Konva.Stage,
-  pageLayer: Konva.Layer,
-) => {
+const rememberFieldPointerDown = (e: KonvaEventObject<PointerEvent>, stage: Konva.Stage, pageLayer: Konva.Layer) => {
   pressedFields.set(stage, {
     pointerId: e.pointerId,
     resolved: resolveFieldUnderPointer(stage, pageLayer),
@@ -167,11 +159,7 @@ const rememberFieldPointerDown = (
  * (`clickStartShape === shape`). The stage's `pointerclick` alone would not do: with a
  * layer out of hit detection Konva fires it for every release, wherever the press started.
  */
-const dispatchFieldPointerClick = (
-  e: KonvaEventObject<PointerEvent>,
-  stage: Konva.Stage,
-  pageLayer: Konva.Layer,
-) => {
+const dispatchFieldPointerClick = (e: KonvaEventObject<PointerEvent>, stage: Konva.Stage, pageLayer: Konva.Layer) => {
   const pressed = pressedFields.get(stage);
   pressedFields.delete(stage);
 
